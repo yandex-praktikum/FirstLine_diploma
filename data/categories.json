@@ -1,0 +1,22 @@
+[
+  {
+    "slug": "access",
+    "title": "Доступы и пароли"
+  },
+  {
+    "slug": "hardware",
+    "title": "Техника"
+  },
+  {
+    "slug": "software",
+    "title": "Программы"
+  },
+  {
+    "slug": "network",
+    "title": "Сеть и VPN"
+  },
+  {
+    "slug": "other",
+    "title": "Прочее"
+  }
+]
