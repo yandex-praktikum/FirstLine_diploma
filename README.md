@@ -53,7 +53,7 @@ docker compose -f docker-compose.preview.yml up --build
 - **PyJWT** (Bearer JWT) + **pwdlib[bcrypt]** (хеширование паролей)
 - **scikit-learn==1.9.1** + **joblib** — классификация категории заявки
 
-Базовые зависимости перечислены в [`backend/requirements.example.txt`](backend/requirements.example.txt). Для запуска ML-скрипта дополнительно установите `scikit-learn==1.9.1` и `joblib`. При подготовке `backend/requirements.txt` добавьте зависимости вашей реализации, включая Alembic, драйвер PostgreSQL и библиотеки авторизации.
+Зафиксированные версии пакетов: [`backend/requirements.example.txt`](backend/requirements.example.txt).
 
 ## Проверка ML
 
