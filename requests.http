@@ -1,0 +1,111 @@
+### Базовый адрес (локальный uvicorn: 8000, docker compose: 8082)
+@baseUrl = http://127.0.0.1:8082
+
+### 1. Проверка здоровья
+GET {{baseUrl}}/api/health
+
+### 2. Регистрация нового сотрудника
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "petrov@helpdesk.example.com",
+  "full_name": "Пётр Петров",
+  "password": "Password123!"
+}
+
+### 3. Вход сотрудника (seed)
+# @name employeeLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "employee@helpdesk.example.com",
+  "password": "Employee123!"
+}
+
+### 4. Вход агента (seed)
+# @name agentLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "agent@helpdesk.example.com",
+  "password": "Agent123!"
+}
+
+### 5. Вход админа (seed)
+# @name adminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@helpdesk.example.com",
+  "password": "Admin123!"
+}
+
+### 6. Текущий профиль сотрудника
+GET {{baseUrl}}/api/users/me
+Authorization: Bearer {{employeeLogin.response.body.access_token}}
+
+### 7. Список категорий
+GET {{baseUrl}}/api/categories
+Authorization: Bearer {{employeeLogin.response.body.access_token}}
+
+### 8. ML-подсказка категории
+POST {{baseUrl}}/api/tickets/suggest-category
+Authorization: Bearer {{employeeLogin.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "title": "Не подключается VPN из дома",
+  "body": "Выдаёт ошибку тайм-аута после ввода пароля"
+}
+
+### 9. Создание заявки сотрудником
+# @name createdTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{employeeLogin.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "title": "Не запускается Excel после обновления",
+  "body": "При открытии рабочей таблицы окно сразу закрывается.",
+  "category_id": 3
+}
+
+### 10. Очередь агента (scope=queue по умолчанию)
+GET {{baseUrl}}/api/tickets?page=1&limit=10
+Authorization: Bearer {{agentLogin.response.body.access_token}}
+
+### 11. Агент берёт заявку в работу
+PATCH {{baseUrl}}/api/tickets/{{createdTicket.response.body.id}}
+Authorization: Bearer {{agentLogin.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "assignee_id": 2
+}
+
+### 12. Комментарий агента
+POST {{baseUrl}}/api/tickets/{{createdTicket.response.body.id}}/comments
+Authorization: Bearer {{agentLogin.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "body": "Взял в работу, сейчас проверю журнал обновлений."
+}
+
+### 13. Список пользователей (только админ)
+GET {{baseUrl}}/api/users?page=1&limit=10
+Authorization: Bearer {{adminLogin.response.body.access_token}}
+
+### 14. Админ создаёт категорию
+POST {{baseUrl}}/api/categories
+Authorization: Bearer {{adminLogin.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "slug": "printers",
+  "title": "Принтеры и МФУ"
+}

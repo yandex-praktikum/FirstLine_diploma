@@ -1,0 +1,44 @@
+services:
+  gateway:
+    build: ./infra
+    ports:
+      - "8082:80"
+    volumes:
+      - ./docs:/usr/share/nginx/docs:ro
+    depends_on:
+      - backend
+      - frontend
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-helpdesk}
+      POSTGRES_USER: ${POSTGRES_USER:-helpdesk_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-helpdesk_password}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-helpdesk_user} -d ${POSTGRES_DB:-helpdesk}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://helpdesk_user:helpdesk_password@db:5432/helpdesk}
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-change-me-in-production-32bytes}
+      LOAD_SEED: ${LOAD_SEED:-1}
+      DATA_DIR: /app/data
+      MODEL_PATH: /app/artifacts/model.joblib
+    volumes:
+      - ./data:/app/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+
+volumes:
+  pg_data:

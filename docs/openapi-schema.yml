@@ -1,0 +1,923 @@
+openapi: 3.1.0
+info:
+  title: Первая линия — API службы поддержки
+  version: 1.0.0
+  description: |
+    Каноническая спецификация REST API дипломного проекта «Первая линия».
+    Аутентификация — JWT Bearer (`Authorization: Bearer <token>`).
+    Если текст урока и спецификация расходятся, приоритет у этого файла.
+
+servers:
+  - url: /
+    description: Gateway (nginx) или локальный uvicorn
+
+tags:
+  - name: auth
+    description: Регистрация, вход и профиль текущего пользователя
+  - name: users
+    description: Управление пользователями (только admin)
+  - name: categories
+    description: Справочник категорий заявок
+  - name: tickets
+    description: Заявки, очередь и ML-подсказка категории
+  - name: comments
+    description: Комментарии к заявкам
+  - name: system
+    description: Служебные маршруты проверки состояния
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Role:
+      type: string
+      enum: [employee, agent, admin]
+
+    TicketStatus:
+      type: string
+      enum: [new, in_progress, resolved, closed]
+
+    TicketScope:
+      type: string
+      enum: [queue, mine, all]
+
+    ErrorDetail:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          example: Недостаточно прав для выполнения действия.
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, full_name, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: ivanov@company.example.com
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          example: Иван Иванов
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          example: StrongPass123
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: employee@helpdesk.example.com
+        password:
+          type: string
+          minLength: 1
+          example: Employee123!
+
+    TokenResponse:
+      type: object
+      required: [access_token, token_type]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [bearer]
+          example: bearer
+
+    UserShort:
+      type: object
+      required: [id, email, full_name, role]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+
+    UserOut:
+      type: object
+      required: [id, email, full_name, role, is_active, created_at]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    AdminUserCreate:
+      type: object
+      additionalProperties: false
+      required: [email, full_name, password, role]
+      properties:
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        role:
+          $ref: '#/components/schemas/Role'
+
+    AdminUserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    PaginatedUsers:
+      type: object
+      required: [count, page, limit, results]
+      properties:
+        count:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserOut'
+
+    CategoryOut:
+      type: object
+      required: [id, slug, title]
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+          example: network
+        title:
+          type: string
+          example: Сеть и VPN
+
+    CategoryCreate:
+      type: object
+      additionalProperties: false
+      required: [slug, title]
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9_-]{2,40}$'
+          example: printers
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+          example: Принтеры и печать
+
+    CategoryUpdate:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 80
+
+    CommentOut:
+      type: object
+      required: [id, ticket_id, author, body, created_at]
+      properties:
+        id:
+          type: integer
+        ticket_id:
+          type: integer
+        author:
+          $ref: '#/components/schemas/UserShort'
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    CommentCreate:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    TicketListItem:
+      type: object
+      required:
+        - id
+        - title
+        - body
+        - status
+        - category
+        - author
+        - assignee
+        - comments_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        body:
+          type: string
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        category:
+          $ref: '#/components/schemas/CategoryOut'
+        author:
+          $ref: '#/components/schemas/UserShort'
+        assignee:
+          oneOf:
+            - $ref: '#/components/schemas/UserShort'
+            - type: 'null'
+        comments_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    TicketDetail:
+      allOf:
+        - $ref: '#/components/schemas/TicketListItem'
+        - type: object
+          required: [comments]
+          properties:
+            comments:
+              type: array
+              items:
+                $ref: '#/components/schemas/CommentOut'
+
+    PaginatedTickets:
+      type: object
+      required: [count, page, limit, results]
+      properties:
+        count:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketListItem'
+
+    TicketCreate:
+      type: object
+      additionalProperties: false
+      required: [title, body, category_id]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        category_id:
+          type: integer
+
+    TicketUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        category_id:
+          type: integer
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        assignee_id:
+          type: [integer, 'null']
+
+    SuggestCategoryRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          default: ''
+        body:
+          type: string
+          default: ''
+
+    SuggestCategoryResponse:
+      type: object
+      required: [slug, title, confidence]
+      properties:
+        slug:
+          type: string
+          example: network
+        title:
+          type: string
+          example: Сеть и VPN
+        confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          example: 0.62
+
+paths:
+  /api/health:
+    get:
+      tags: [system]
+      summary: Проверка работоспособности API
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Регистрация сотрудника
+      description: Открытая регистрация всегда создаёт пользователя с ролью `employee`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '409':
+          description: Пользователь с таким email уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '422':
+          description: Ошибка валидации
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Вход по email и паролю
+      description: Возвращает JWT Bearer-токен. Отключённый пользователь (`is_active = false`) получает 401.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Неверный email/пароль или учётная запись отключена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '422':
+          description: Ошибка валидации
+
+  /api/users/me:
+    get:
+      tags: [auth]
+      summary: Текущий пользователь
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Профиль текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '401':
+          description: Нет валидного токена или учётная запись отключена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+
+  /api/users:
+    get:
+      tags: [users]
+      summary: Список пользователей (только admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+      responses:
+        '200':
+          description: Страница пользователей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUsers'
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+
+    post:
+      tags: [users]
+      summary: Создать пользователя любой роли (только admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserCreate'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+        '409':
+          description: Email уже занят
+        '422':
+          description: Ошибка валидации
+
+  /api/users/{user_id}:
+    patch:
+      tags: [users]
+      summary: Изменить пользователя (только admin)
+      description: Меняет имя, роль, активность или пароль. Админ не может изменить свою роль или отключить себя (400).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUserUpdate'
+      responses:
+        '200':
+          description: Пользователь обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+        '400':
+          description: Нельзя сменить свою роль или отключить себя
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+        '404':
+          description: Пользователь не найден
+        '422':
+          description: Ошибка валидации
+
+  /api/categories:
+    get:
+      tags: [categories]
+      summary: Список категорий
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Все категории
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryOut'
+        '401':
+          description: Не авторизован
+
+    post:
+      tags: [categories]
+      summary: Создать категорию (только admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryCreate'
+      responses:
+        '201':
+          description: Категория создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryOut'
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+        '409':
+          description: Категория с таким slug уже существует
+        '422':
+          description: Ошибка валидации
+
+  /api/categories/{category_id}:
+    patch:
+      tags: [categories]
+      summary: Переименовать категорию (только admin)
+      description: Изменяет только `title`. Поле `slug` неизменяемо.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryUpdate'
+      responses:
+        '200':
+          description: Категория обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryOut'
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+        '404':
+          description: Категория не найдена
+        '422':
+          description: Ошибка валидации
+
+    delete:
+      tags: [categories]
+      summary: Удалить категорию (только admin)
+      description: Удаление запрещено (409), если в категории есть хотя бы одна заявка.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Категория удалена
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+        '404':
+          description: Категория не найдена
+        '409':
+          description: Нельзя удалить категорию, на которую ссылаются заявки
+
+  /api/tickets/suggest-category:
+    post:
+      tags: [tickets]
+      summary: ML-подсказка категории по тексту заявки
+      description: |
+        Классифицирует текст (title + body) обученной моделью TF-IDF + LogisticRegression
+        и выбирает лучший класс среди реально существующих в БД категорий.
+        Подсказка рекомендательная и не блокирует создание заявки.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuggestCategoryRequest'
+      responses:
+        '200':
+          description: Рекомендованная категория и уверенность
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestCategoryResponse'
+        '400':
+          description: Оба поля title и body пустые после обрезки пробелов
+        '401':
+          description: Не авторизован
+        '503':
+          description: Модель не обучена или в БД нет категорий
+
+  /api/tickets:
+    get:
+      tags: [tickets]
+      summary: Список заявок с пагинацией и фильтрами
+      description: |
+        Сотрудник всегда видит только свои заявки.
+        Агент по умолчанию видит `scope=queue` (новые + назначенные на него), может переключить на `mine` или `all`.
+        Админ по умолчанию видит `scope=all`, может сузить до `queue` или `mine`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TicketStatus'
+        - name: category
+          in: query
+          description: Slug категории
+          schema:
+            type: string
+        - name: scope
+          in: query
+          schema:
+            $ref: '#/components/schemas/TicketScope'
+      responses:
+        '200':
+          description: Страница заявок
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTickets'
+        '401':
+          description: Не авторизован
+
+    post:
+      tags: [tickets]
+      summary: Создать заявку
+      description: |
+        Создавать заявку может любой авторизованный пользователь: сотрудник, агент или администратор.
+        Автор заявки всегда `current_user`, исполнитель не назначается.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketCreate'
+      responses:
+        '201':
+          description: Заявка создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketDetail'
+        '401':
+          description: Не авторизован
+        '404':
+          description: Категория не найдена
+        '422':
+          description: Ошибка валидации
+
+  /api/tickets/{ticket_id}:
+    get:
+      tags: [tickets]
+      summary: Карточка заявки с комментариями
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Детали заявки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketDetail'
+        '401':
+          description: Не авторизован
+        '403':
+          description: Сотрудник запросил чужую заявку
+        '404':
+          description: Заявка не найдена
+
+    patch:
+      tags: [tickets]
+      summary: Обновить заявку
+      description: |
+        - Сотрудник: только свою заявку в статусе `new` (иначе 403/409); поля `title`, `body`, `category_id`.
+        - Агент: поля `category_id`, `status` (допустимые переходы), `assignee_id` (только на себя, если заявка свободна; при взятии из `new` статус автоматически становится `in_progress`). Закрытая заявка и чужой исполнитель -> 409.
+        - Админ: любые поля в любом статусе, включая смену статуса из `closed`, назначение любого активного `agent`/`admin` или снятие исполнителя (`null`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketUpdate'
+      responses:
+        '200':
+          description: Заявка обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketDetail'
+        '400':
+          description: Некорректный исполнитель (неактивный пользователь или сотрудник)
+        '401':
+          description: Не авторизован
+        '403':
+          description: Недостаточно прав на действие или изменение полей
+        '404':
+          description: Заявка, категория или исполнитель не найдены
+        '409':
+          description: Недопустимый переход статуса, перехват чужой заявки или правка закрытой/взятой заявки
+        '422':
+          description: Ошибка валидации
+
+    delete:
+      tags: [tickets]
+      summary: Удалить заявку вместе с комментариями (только admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Заявка удалена
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+        '404':
+          description: Заявка не найдена
+
+  /api/tickets/{ticket_id}/comments:
+    post:
+      tags: [comments]
+      summary: Добавить комментарий к заявке
+      description: Сотрудник может комментировать только свою заявку (иначе 403). В статусе `closed` комментировать может только admin (для employee и agent — 409).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentCreate'
+      responses:
+        '201':
+          description: Комментарий создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommentOut'
+        '401':
+          description: Не авторизован
+        '403':
+          description: Сотрудник не может комментировать чужую заявку
+        '404':
+          description: Заявка не найдена
+        '409':
+          description: Заявка закрыта для комментариев
+        '422':
+          description: Ошибка валидации
+
+  /api/comments/{comment_id}:
+    delete:
+      tags: [comments]
+      summary: Удалить комментарий (только admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: comment_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Комментарий удалён
+        '401':
+          description: Не авторизован
+        '403':
+          description: Доступ только для admin
+        '404':
+          description: Комментарий не найден

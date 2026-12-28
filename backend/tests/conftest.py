@@ -7,29 +7,18 @@ from fastapi.testclient import TestClient
 
 _TEST_TMP_DIR = Path(tempfile.mkdtemp(prefix="helpdesk_pytest_"))
 _TEST_DB_PATH = _TEST_TMP_DIR / "test.db"
-_TEST_MODEL_PATH = _TEST_TMP_DIR / "model.json"
+_TEST_MODEL_PATH = _TEST_TMP_DIR / "model.joblib"
 _BACKEND_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _resolve_data_dir() -> Path:
-    candidates = (
-        _BACKEND_ROOT / "data",
-        Path("/app/data"),
-        _BACKEND_ROOT.parent / "data",
-    )
-    for candidate in candidates:
-        if candidate.exists():
-            return candidate
-    return candidates[0]
-
-
-_DATA_DIR = _resolve_data_dir()
+_DATA_DIR = (
+    _BACKEND_ROOT / "data"
+    if (_BACKEND_ROOT / "data").exists()
+    else _BACKEND_ROOT.parent / "data"
+)
 
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB_PATH.as_posix()}"
 os.environ["MODEL_PATH"] = str(_TEST_MODEL_PATH)
 os.environ["DATA_DIR"] = str(_DATA_DIR)
 os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-32bytes!!"
-os.environ["LOAD_SEED"] = "0"
 
 from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
